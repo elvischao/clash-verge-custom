@@ -1,7 +1,7 @@
 # 为本地定制的 Clash Verge Rev 构建 macOS dmg（未签名 / ad-hoc 签名，自用）
 #
 # 触发：仓库页面 Actions -> 左侧 "Build macOS DMG" -> Run workflow
-# 产物：Actions run 页面底部 Artifacts，直接是 .dmg + SHA256SUMS.txt（无需解压）
+# 产物：Actions run 页面底部 Artifacts，直接是 .dmg（不打 zip）；SHA256 见该 run 的 Summary
 #
 # 说明：
 #   * 不设置 APPLE_CERTIFICATE / APPLE_ID，因此不做 Apple 公证，下载后需要
@@ -154,9 +154,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: clash-verge-macos-${{ matrix.arch }}-dmg
-          path: |
-            dist-dmg/*.dmg
-            dist-dmg/SHA256SUMS.txt
+          # archive: false 只能上传单个文件；校验值打到 run summary 里
+          path: dist-dmg/*.dmg
           if-no-files-found: error
           retention-days: 30
           archive: false
@@ -173,6 +172,11 @@ jobs:
               for f in dist-dmg/*.dmg; do
                 echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
               done
+              echo ""
+              echo '`SHA256`:'
+              echo '```'
+              cat dist-dmg/SHA256SUMS.txt
+              echo '```'
               echo ""
               echo '安装：下载 dmg，把 App 拖进 /Applications，首次打开前执行 `xattr -cr "/Applications/Clash Verge.app"`，或右键 → 打开。'
             else
