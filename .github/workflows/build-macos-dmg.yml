@@ -32,6 +32,10 @@ on:
         description: '产物文件名后缀'
         type: string
         default: custom
+      runner:
+        description: 'runner 标签（默认 macos-latest；池调度异常时可换 macos-14 / macos-15）'
+        type: string
+        default: macos-latest
 
 permissions:
   contents: read
@@ -68,7 +72,8 @@ jobs:
   build:
     name: dmg-${{ matrix.arch }}
     needs: prepare
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
