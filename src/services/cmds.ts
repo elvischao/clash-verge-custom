@@ -15,6 +15,7 @@ import type {
   ProfileSelection,
   ProfilePatch,
   ProfileCreate,
+  AuthAccount,
 } from './bindings'
 
 export type {
@@ -76,6 +77,25 @@ export async function saveProfileFile(index: string, fileData: string) {
 
 export async function importProfile(url: string, option?: IProfileOption) {
   return commands.importProfile(url, option || { with_proxy: true })
+}
+
+export async function authLogin(
+  email: string,
+  password: string,
+): Promise<AuthAccount> {
+  return commands.authLogin(email, password)
+}
+
+export async function authAccount(): Promise<AuthAccount | null> {
+  return commands.authAccount()
+}
+
+export async function authLogout() {
+  return commands.authLogout()
+}
+
+export async function authImportSubscription() {
+  return commands.authImportSubscription()
 }
 
 export async function reorderProfile(activeId: string, overId: string) {

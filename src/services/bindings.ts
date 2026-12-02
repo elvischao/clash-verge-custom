@@ -145,6 +145,13 @@ export const commands = {
     __TAURI_INVOKE<null>('create_profile', { item, fileData }),
   importProfile: (url: string, option: PrfOption_Deserialize | null) =>
     __TAURI_INVOKE<null>('import_profile', { url, option }),
+  authLogin: (email: string, password: string) =>
+    __TAURI_INVOKE<AuthAccount>('auth_login', { email, password }),
+  authAccount: () => __TAURI_INVOKE<AuthAccount | null>('auth_account'),
+  authLogout: () => __TAURI_INVOKE<null>('auth_logout'),
+  /**  Imports the logged-in user's subscription, or refreshes it when it already exists. */
+  authImportSubscription: () =>
+    __TAURI_INVOKE<string>('auth_import_subscription'),
   reorderProfile: (activeId: string, overId: string) =>
     __TAURI_INVOKE<null>('reorder_profile', { activeId, overId }),
   updateProfile: (index: string, option: PrfOption_Deserialize | null) =>
@@ -187,6 +194,12 @@ export const commands = {
 }
 
 /* Types */
+/**  Login state shown in the UI, without the credential. */
+export type AuthAccount = {
+  email: string
+  subscribe_url: string
+}
+
 export type AutoProxy = {
   enable: boolean
   url: string

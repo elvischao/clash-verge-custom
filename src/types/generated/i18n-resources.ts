@@ -244,6 +244,7 @@ export interface TranslationResources {
             unlock: string
           }
           tabs: {
+            account: string
             connections: string
             home: string
             logs: string
@@ -1457,6 +1458,30 @@ export interface TranslationResources {
       }
     }
     shared: {
+      account: {
+        description: string
+        email: string
+        feedback: {
+          errors: {
+            importFailed: string
+            loginFailed: string
+            logoutFailed: string
+            required: string
+            sessionLoadFailed: string
+            sessionSaveFailed: string
+            subscribeFailed: string
+          }
+          loginSuccess: string
+          logoutSuccess: string
+          syncSuccess: string
+        }
+        loggedInAs: string
+        login: string
+        logout: string
+        password: string
+        sync: string
+        title: string
+      }
       actions: {
         cancel: string
         check: string

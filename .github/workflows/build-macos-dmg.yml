@@ -1,0 +1,181 @@
+# 为本地定制的 Clash Verge Rev 构建 macOS dmg（未签名 / ad-hoc 签名，自用）
+#
+# 触发：仓库页面 Actions -> 左侧 "Build macOS DMG" -> Run workflow
+# 产物：Actions run 页面底部 Artifacts，直接是 .dmg + SHA256SUMS.txt（无需解压）
+#
+# 说明：
+#   * 不设置 APPLE_CERTIFICATE / APPLE_ID，因此不做 Apple 公证，下载后需要
+#     `xattr -cr "/Applications/Clash Verge.app"` 或右键「打开」绕过 Gatekeeper。
+#   * 用 src-tauri/tauri.ci.conf.json 关闭 createUpdaterArtifacts，
+#     否则 Tauri 会因为缺少 TAURI_SIGNING_PRIVATE_KEY 而直接报错退出。
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: '目标架构'
+        type: choice
+        default: both
+        options:
+          - both
+          - arm64
+          - x64
+      signing:
+        description: '签名方式：ad-hoc 对 Apple 芯片启动更友好；none = 完全不签名'
+        type: choice
+        default: ad-hoc
+        options:
+          - ad-hoc
+          - none
+      suffix:
+        description: '产物文件名后缀'
+        type: string
+        default: custom
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  RUST_BACKTRACE: short
+  HUSKY: '0'
+  NODE_OPTIONS: '--max_old_space_size=4096'
+
+concurrency:
+  group: macos-dmg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: Resolve matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          ARCH: ${{ inputs.arch }}
+        run: |
+          set -euo pipefail
+          case "$ARCH" in
+            arm64) M='{"include":[{"arch":"arm64","target":"aarch64-apple-darwin"}]}' ;;
+            x64)   M='{"include":[{"arch":"x64","target":"x86_64-apple-darwin"}]}' ;;
+            *)     M='{"include":[{"arch":"arm64","target":"aarch64-apple-darwin"},{"arch":"x64","target":"x86_64-apple-darwin"}]}' ;;
+          esac
+          echo "matrix=$M" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: dmg-${{ matrix.arch }}
+    needs: prepare
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: dmg
+          key: ${{ matrix.target }}
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: pnpm
+
+      - name: Ensure Rust target
+        run: |
+          rustup target add ${{ matrix.target }} || true
+          rustup target list --installed
+          rustc -V
+
+      - name: Install deps and macOS sidecars
+        run: |
+          pnpm i
+          pnpm run prebuild ${{ matrix.target }}
+
+      - name: Configure signing mode
+        run: |
+          if [ "${{ inputs.signing }}" = "ad-hoc" ]; then
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "signing: ad-hoc"
+          else
+            echo "signing: none (fully unsigned)"
+          fi
+
+      - name: Build dmg
+        run: |
+          pnpm tauri build \
+            --target ${{ matrix.target }} \
+            --bundles dmg \
+            --config src-tauri/tauri.ci.conf.json
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          VERSION="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")"
+          LABEL="${{ inputs.suffix }}"
+          LABEL="${LABEL:-custom}"
+          SRC="target/${{ matrix.target }}/release/bundle/dmg"
+          OUT="dist-dmg"
+          mkdir -p "$OUT"
+          files=("$SRC"/*.dmg)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::no dmg produced under $SRC"
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            cp "$f" "$OUT/Clash.Verge_${VERSION}_${{ matrix.arch }}_${LABEL}.dmg"
+          done
+          ( cd "$OUT" && shasum -a 256 ./*.dmg | tee SHA256SUMS.txt )
+          ls -lh "$OUT"
+
+      - name: Upload dmg
+        uses: actions/upload-artifact@v7
+        with:
+          name: clash-verge-macos-${{ matrix.arch }}-dmg
+          path: |
+            dist-dmg/*.dmg
+            dist-dmg/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+          archive: false
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## macOS ${{ matrix.arch }} dmg"
+            echo ""
+            if compgen -G "dist-dmg/*.dmg" > /dev/null; then
+              echo "| 文件 | 大小 |"
+              echo "| --- | --- |"
+              for f in dist-dmg/*.dmg; do
+                echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
+              done
+              echo ""
+              echo '安装：下载 dmg，把 App 拖进 /Applications，首次打开前执行 `xattr -cr "/Applications/Clash Verge.app"`，或右键 → 打开。'
+            else
+              echo "构建没有产出 dmg，请查看上面的日志。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

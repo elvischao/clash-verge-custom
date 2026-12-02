@@ -1,4 +1,28 @@
 {
+  "account": {
+    "description": "使用面板账号登录，自动添加并启用你的订阅地址。",
+    "email": "邮箱 / 用户名",
+    "feedback": {
+      "errors": {
+        "importFailed": "订阅导入失败",
+        "loginFailed": "登录失败",
+        "logoutFailed": "退出登录失败",
+        "required": "请先登录",
+        "sessionLoadFailed": "读取登录状态失败",
+        "sessionSaveFailed": "保存登录状态失败",
+        "subscribeFailed": "获取订阅地址失败"
+      },
+      "loginSuccess": "登录成功，订阅已添加",
+      "logoutSuccess": "已退出登录",
+      "syncSuccess": "订阅已更新"
+    },
+    "loggedInAs": "当前登录：{{email}}",
+    "login": "登录并导入订阅",
+    "logout": "退出登录",
+    "password": "密码",
+    "sync": "同步订阅",
+    "title": "账户"
+  },
   "actions": {
     "cancel": "取消",
     "close": "关闭",

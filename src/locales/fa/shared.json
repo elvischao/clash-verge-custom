@@ -1,4 +1,28 @@
 {
+  "account": {
+    "description": "Sign in with your panel account to add and enable your subscription automatically.",
+    "email": "Email / Username",
+    "feedback": {
+      "errors": {
+        "importFailed": "Subscription import failed",
+        "loginFailed": "Sign-in failed",
+        "logoutFailed": "Sign-out failed",
+        "required": "Please sign in first",
+        "sessionLoadFailed": "Could not read the saved login",
+        "sessionSaveFailed": "Could not save the login state",
+        "subscribeFailed": "Could not fetch the subscription"
+      },
+      "loginSuccess": "Signed in, subscription added",
+      "logoutSuccess": "Signed out",
+      "syncSuccess": "Subscription updated"
+    },
+    "loggedInAs": "Signed in as {{email}}",
+    "login": "Sign in and import subscription",
+    "logout": "Sign out",
+    "password": "Password",
+    "sync": "Sync subscription",
+    "title": "Account"
+  },
   "actions": {
     "cancel": "لغو",
     "close": "بستن",

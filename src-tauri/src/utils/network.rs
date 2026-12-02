@@ -73,9 +73,11 @@ impl NetworkManager {
         accept_invalid_certs: bool,
         timeout_secs: Option<u64>,
         tls_root_mode: TlsRootMode,
+        cookie_store: bool,
     ) -> Result<Client> {
         let mut builder = Client::builder()
             .tls_backend_rustls()
+            .cookie_store(cookie_store)
             .redirect(reqwest::redirect::Policy::limited(10))
             .tcp_keepalive(Duration::from_secs(60))
             .pool_max_idle_per_host(0)
@@ -253,20 +255,7 @@ impl NetworkManager {
         accept_invalid_certs: bool,
         tls_root_mode: TlsRootMode,
     ) -> Result<Client> {
-        let proxy_url: Option<std::string::String> = match proxy_type {
-            ProxyType::None => None,
-            ProxyType::Localhost => {
-                let port = MixedPort::desired().await;
-                Some(format!("http://127.0.0.1:{port}"))
-            }
-            ProxyType::System => {
-                if let Ok(p @ Sysproxy { enable: true, .. }) = Sysproxy::get_system_proxy() {
-                    Some(format!("http://{}:{}", p.host, p.port))
-                } else {
-                    None
-                }
-            }
-        };
+        let proxy_url = Self::proxy_url(proxy_type).await;
 
         let mut headers = HeaderMap::new();
 
@@ -280,7 +269,55 @@ impl NetworkManager {
             );
         }
 
-        self.build_client(proxy_url, headers, accept_invalid_certs, timeout_secs, tls_root_mode)
+        self.build_client(
+            proxy_url,
+            headers,
+            accept_invalid_certs,
+            timeout_secs,
+            tls_root_mode,
+            false,
+        )
+    }
+
+    async fn proxy_url(proxy_type: ProxyType) -> Option<std::string::String> {
+        match proxy_type {
+            ProxyType::None => None,
+            ProxyType::Localhost => {
+                let port = MixedPort::desired().await;
+                Some(format!("http://127.0.0.1:{port}"))
+            }
+            ProxyType::System => {
+                if let Ok(p @ Sysproxy { enable: true, .. }) = Sysproxy::get_system_proxy() {
+                    Some(format!("http://{}:{}", p.host, p.port))
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    /// Builds a cookie-keeping client for session-based logins (panel web/API sessions).
+    pub async fn session_client(
+        &self,
+        proxy_type: ProxyType,
+        timeout_secs: Option<u64>,
+        user_agent: Option<String>,
+    ) -> Result<Client> {
+        let proxy_url = Self::proxy_url(proxy_type).await;
+
+        let mut headers = HeaderMap::new();
+        if let Some(ua) = user_agent {
+            headers.insert(USER_AGENT, HeaderValue::from_str(ua.as_str())?);
+        }
+
+        self.build_client(
+            proxy_url,
+            headers,
+            false,
+            timeout_secs,
+            TlsRootMode::PlatformVerifier,
+            true,
+        )
     }
 
     pub async fn get(

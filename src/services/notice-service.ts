@@ -61,6 +61,12 @@ const DEFAULT_DURATIONS: Readonly<Record<NoticeType, number>> = {
 
 const TRANSLATION_KEY_PATTERN = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/
 const CODED_ERROR_TRANSLATION_KEYS: Readonly<Record<string, TranslationKey>> = {
+  AUTH_CLEAR_FAILED: 'shared.account.feedback.errors.logoutFailed',
+  AUTH_LOAD_FAILED: 'shared.account.feedback.errors.sessionLoadFailed',
+  AUTH_LOGIN_FAILED: 'shared.account.feedback.errors.loginFailed',
+  AUTH_REQUIRED: 'shared.account.feedback.errors.required',
+  AUTH_SAVE_FAILED: 'shared.account.feedback.errors.sessionSaveFailed',
+  AUTH_SUBSCRIBE_FAILED: 'shared.account.feedback.errors.subscribeFailed',
   CLASH_CONFIG_UPDATE_FAILED:
     'settings.feedback.errors.clash.configUpdateFailed',
   CLASH_MODE_UPDATE_FAILED: 'settings.feedback.errors.clash.modeUpdateFailed',

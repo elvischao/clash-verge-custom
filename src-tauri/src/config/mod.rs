@@ -1,3 +1,4 @@
+pub(crate) mod auth;
 mod clash;
 #[allow(clippy::module_inception)]
 mod config;
