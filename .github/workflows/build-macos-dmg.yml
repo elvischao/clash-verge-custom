@@ -19,7 +19,7 @@ on:
         default: both
         options:
           - both
-          - arm64
+          - aarch64
           - x64
       signing:
         description: '签名方式：ad-hoc 对 Apple 芯片启动更友好；none = 完全不签名'
@@ -59,9 +59,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$ARCH" in
-            arm64) M='{"include":[{"arch":"arm64","target":"aarch64-apple-darwin"}]}' ;;
+            aarch64|arm64) M='{"include":[{"arch":"aarch64","target":"aarch64-apple-darwin"}]}' ;;
             x64)   M='{"include":[{"arch":"x64","target":"x86_64-apple-darwin"}]}' ;;
-            *)     M='{"include":[{"arch":"arm64","target":"aarch64-apple-darwin"},{"arch":"x64","target":"x86_64-apple-darwin"}]}' ;;
+            *)     M='{"include":[{"arch":"aarch64","target":"aarch64-apple-darwin"},{"arch":"x64","target":"x86_64-apple-darwin"}]}' ;;
           esac
           echo "matrix=$M" >> "$GITHUB_OUTPUT"
 
