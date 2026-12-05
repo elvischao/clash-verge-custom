@@ -1,0 +1,171 @@
+# 为本地定制的 Clash Verge Rev 构建 Linux x86_64 安装包（deb + rpm）
+#
+# 触发：仓库页面 Actions -> 左侧 "Build Linux Packages" -> Run workflow
+# 产物：直接可下载的 .deb 和 .rpm（各自一个 artifact，无需解压）；SHA256 见该 run 的 Summary
+#
+# 说明：
+#   * 在 ubuntu-22.04 上构建，deb 的最低系统要求约为 glibc >= 2.35
+#     （Debian 12 / Ubuntu 22.04+ / Fedora 36+ 可直接用）；
+#     需要在更老的发行版上跑，得换更老的 runner 镜像重新编译。
+#   * rpm 打包依赖 rpmbuild（apt 里的 rpm 包），deb 依赖 dpkg-deb（镜像自带）。
+#   * 用 src-tauri/tauri.ci.conf.json 关闭 createUpdaterArtifacts，
+#     否则缺少 TAURI_SIGNING_PRIVATE_KEY 时构建会直接报错退出。
+name: Build Linux Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      suffix:
+        description: '产物文件名后缀'
+        type: string
+        default: custom
+      runner:
+        description: 'runner 标签'
+        type: string
+        default: ubuntu-22.04
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  RUST_BACKTRACE: short
+  HUSKY: '0'
+  NODE_OPTIONS: '--max_old_space_size=4096'
+
+jobs:
+  build:
+    name: deb+rpm x86_64
+    runs-on: ${{ inputs.runner || 'ubuntu-22.04' }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: linux-pkg
+          key: x86_64-unknown-linux-gnu
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxslt1.1 \
+            libssl-dev \
+            patchelf \
+            fakeroot \
+            rpm
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: pnpm
+
+      - name: Ensure Rust target
+        run: |
+          rustup target add x86_64-unknown-linux-gnu || true
+          rustup target list --installed
+          rustc -V
+
+      - name: Install deps and Linux sidecars
+        run: |
+          pnpm i
+          pnpm run prebuild x86_64-unknown-linux-gnu
+
+      - name: Build deb and rpm
+        run: |
+          pnpm tauri build \
+            --target x86_64-unknown-linux-gnu \
+            --bundles deb,rpm \
+            --config src-tauri/tauri.ci.conf.json
+
+      - name: Collect packages
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          VERSION="$(node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')).version")"
+          LABEL="${{ inputs.suffix }}"
+          LABEL="${LABEL:-custom}"
+          SRC="target/x86_64-unknown-linux-gnu/release/bundle"
+          OUT="dist-linux"
+          mkdir -p "$OUT"
+
+          debs=("$SRC"/deb/*.deb)
+          rpms=("$SRC"/rpm/*.rpm)
+          if [ ${#debs[@]} -eq 0 ]; then
+            echo "::error::no .deb produced under $SRC/deb"
+            exit 1
+          fi
+          if [ ${#rpms[@]} -eq 0 ]; then
+            echo "::error::no .rpm produced under $SRC/rpm"
+            exit 1
+          fi
+
+          cp "${debs[0]}" "$OUT/Clash.Verge_${VERSION}_amd64_${LABEL}.deb"
+          cp "${rpms[0]}" "$OUT/Clash.Verge-${VERSION}-1.x86_64_${LABEL}.rpm"
+
+          ( cd "$OUT" && sha256sum ./*.deb ./*.rpm | tee SHA256SUMS.txt )
+          ls -lh "$OUT"
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v7
+        with:
+          name: clash-verge-linux-x64-deb
+          # archive: false 只能上传单个文件
+          path: dist-linux/*.deb
+          if-no-files-found: error
+          retention-days: 30
+          archive: false
+
+      - name: Upload rpm
+        uses: actions/upload-artifact@v7
+        with:
+          name: clash-verge-linux-x64-rpm
+          path: dist-linux/*.rpm
+          if-no-files-found: error
+          retention-days: 30
+          archive: false
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Linux x86_64 安装包"
+            echo ""
+            if compgen -G "dist-linux/*.deb" > /dev/null; then
+              echo "| 文件 | 大小 |"
+              echo "| --- | --- |"
+              for f in dist-linux/*.deb dist-linux/*.rpm; do
+                [ -f "$f" ] && echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
+              done
+              echo ""
+              echo '`SHA256`:'
+              echo '```'
+              cat dist-linux/SHA256SUMS.txt
+              echo '```'
+              echo ""
+              echo '安装：Debian/Ubuntu `sudo apt install ./Clash.Verge_*_amd64_*.deb`；Fedora/RHEL `sudo dnf install ./Clash.Verge-*-x86_64_*.rpm`。'
+            else
+              echo "构建没有产出安装包，请查看上面的日志。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
